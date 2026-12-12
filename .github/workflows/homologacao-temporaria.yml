@@ -38,6 +38,7 @@ jobs:
           dbpass=$(openssl rand -hex 24)
           umask 077
           cat > "$stage/app.env" <<EOF
+          APP_NAME=DNS Center
           APP_ENV=production
           APP_DEBUG=false
           APP_KEY=base64:$key
