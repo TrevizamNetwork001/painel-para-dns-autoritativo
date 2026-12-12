@@ -10,22 +10,18 @@ RUN npm run build
 
 FROM php:8.4-fpm-bookworm AS php-base
 
-ARG APP_VERSION
-
-ENV APP_RELEASE="${APP_VERSION}" \
-    COMPOSER_ALLOW_SUPERUSER=1 \
+ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_HOME=/tmp/composer
 
-RUN test -n "${APP_VERSION}" \
-    && apt-get update \
+RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl \
         libicu-dev \
+        libicu72 \
         libpq-dev \
+        libpq5 \
         libzip-dev \
-        libonig-dev \
-        libxml2-dev \
-        libssl-dev \
+        libzip4 \
         unzip \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
@@ -39,6 +35,7 @@ RUN test -n "${APP_VERSION}" \
         { [ "$attempt" -eq 3 ] && exit 1; echo "pecl install redis failed (attempt $attempt/3), retrying..." >&2; sleep $((attempt * 5)); }; \
     done \
     && docker-php-ext-enable redis \
+    && apt-get purge -y --auto-remove libicu-dev libpq-dev libzip-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -58,9 +55,6 @@ RUN composer install \
     --optimize-autoloader
 
 FROM php-base AS runtime
-
-LABEL org.opencontainers.image.title="DNS Center" \
-      org.opencontainers.image.version="${APP_VERSION}"
 
 COPY --chown=www-data:www-data . .
 COPY --from=dependencies --chown=www-data:www-data /var/www/html/vendor ./vendor
@@ -83,6 +77,13 @@ RUN mkdir -p \
     && php artisan package:discover --ansi \
     && php artisan view:cache --ansi \
     && rm -rf /tmp/composer
+
+ARG APP_VERSION
+RUN test -n "${APP_VERSION}"
+
+ENV APP_RELEASE="${APP_VERSION}"
+LABEL org.opencontainers.image.title="DNS Center" \
+      org.opencontainers.image.version="${APP_VERSION}"
 
 USER www-data
 
