@@ -49,6 +49,13 @@ class EnsureAdminTwoFactor
             return $next($request);
         }
 
+        if ($request->expectsJson() && $request->routeIs('zones.publish-and-sync')) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Configure um segundo fator para publicar e sincronizar a zona.',
+            ], 403);
+        }
+
         return redirect()
             ->route('security.two-factor.setup')
             ->with('warning', 'Configure um segundo fator para continuar.');
@@ -72,6 +79,7 @@ class EnsureAdminTwoFactor
             'servers.bind.*',
             'nameservers.*',
             'zones.publish',
+            'zones.publish-and-sync',
             'tsig.*',
             'organizations.status',
             'organizations.destroy',
