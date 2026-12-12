@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DnsZone;
 use App\Models\Organization;
 use App\Models\SecurityAudit;
 use App\Models\User;
@@ -262,6 +263,22 @@ class SecurityBaselineTest extends TestCase
 
         $this->post(route('users.store'), [])
             ->assertRedirect(route('security.two-factor.setup'));
+
+        $zone = DnsZone::query()->create([
+            'organization_id' => $admin->current_organization_id,
+            'name' => 'example.test',
+            'kind' => 'primary',
+            'serial' => 2026010101,
+            'soa_mname' => 'ns1.example.test',
+            'soa_rname' => 'hostmaster.example.test',
+        ]);
+
+        $this->post(route('zones.publish', $zone))
+            ->assertRedirect(route('security.two-factor.setup'));
+
+        $this->postJson(route('zones.publish-and-sync', $zone))
+            ->assertForbidden()
+            ->assertJsonPath('ok', false);
     }
 
     public function test_admin_cannot_remove_last_second_factor(): void
