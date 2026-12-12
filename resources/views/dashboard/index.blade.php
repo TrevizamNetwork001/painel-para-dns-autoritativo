@@ -80,6 +80,7 @@
     $dashboardPublications = App\Models\DnsAgentPublication::query()
         ->where('organization_id', $organizationId)
         ->whereIn('status', ['pending', 'downloaded', 'applying'])
+        ->with('zoneVersion:id,dns_zone_id')
         ->get();
     $pendingPublicationCount = $dashboardPublications->count();
     $authoritativeSecondaryStats = [
@@ -115,11 +116,18 @@
             default => null,
         };
         if ($type) {
-            $pendingItems->push(['type' => $type, 'object' => $zoneNames[$observation->dns_zone_id] ?? 'Zona #'.$observation->dns_zone_id, 'detail' => ($observation->status === 'serial_mismatch' ? 'Serial observado difere do esperado' : ($observation->status === 'awaiting_transfer' ? 'Ainda não recebeu a zona do primário' : 'Estado reportado pelo agente')).($dashboardServers->firstWhere('id', $observation->dns_server_id) ? ' · '.$dashboardServers->firstWhere('id', $observation->dns_server_id)->name : ''), 'severity' => in_array($observation->status, ['expired', 'transfer_failed', 'primary_unreachable'], true) ? 'critical' : 'warning', 'at' => $observation->updated_at, 'url' => route('zones.index')]);
+            $zoneUrl = $zoneNames->has($observation->dns_zone_id)
+                ? route('zones.show', $observation->dns_zone_id).'#publication'
+                : route('zones.index');
+            $pendingItems->push(['type' => $type, 'object' => $zoneNames[$observation->dns_zone_id] ?? 'Zona #'.$observation->dns_zone_id, 'detail' => ($observation->status === 'serial_mismatch' ? 'Serial observado difere do esperado' : ($observation->status === 'awaiting_transfer' ? 'Ainda não recebeu a zona do primário' : 'Estado reportado pelo agente')).($dashboardServers->firstWhere('id', $observation->dns_server_id) ? ' · '.$dashboardServers->firstWhere('id', $observation->dns_server_id)->name : ''), 'severity' => in_array($observation->status, ['expired', 'transfer_failed', 'primary_unreachable'], true) ? 'critical' : 'warning', 'at' => $observation->updated_at, 'url' => $zoneUrl]);
         }
     }
     foreach ($dashboardPublications as $publication) {
-        $pendingItems->push(['type' => 'Publicação pendente', 'object' => $dashboardServers->firstWhere('id', $publication->dns_server_id)?->name ?? 'Servidor DNS', 'detail' => 'Estado: '.match ($publication->status) { 'downloaded' => 'baixada', 'applying' => 'aplicando', default => 'aguardando' }, 'severity' => 'warning', 'at' => $publication->updated_at, 'url' => route('zones.index')]);
+        $zoneId = $publication->zoneVersion?->dns_zone_id;
+        $zoneUrl = $zoneNames->has($zoneId)
+            ? route('zones.show', $zoneId).'#publication'
+            : route('zones.index');
+        $pendingItems->push(['type' => 'Publicação pendente', 'object' => $zoneNames[$zoneId] ?? 'Zona DNS', 'detail' => 'Estado: '.match ($publication->status) { 'downloaded' => 'baixada', 'applying' => 'aplicando', default => 'aguardando' }, 'severity' => 'warning', 'at' => $publication->updated_at, 'url' => $zoneUrl]);
     }
     $activeAlertCount = $pendingItems->count();
     $healthState = $serverCount === 0 || ($onlineServerCount === 0 && $activeAlertCount === 0) ? 'neutral' : ($pendingItems->contains(fn ($item) => $item['severity'] === 'critical') ? 'critical' : ($activeAlertCount || $onlineServerCount < $serverCount ? 'warning' : 'healthy'));
@@ -257,8 +265,8 @@
                 @endif
             </article>
             <article class="dashboard-panel dashboard-pending-panel">
-                <div class="dashboard-panel-heading"><h2>Pendências operacionais</h2><span class="dashboard-count-badge">{{ $activeAlertCount }}</span><a class="dashboard-panel-link" href="{{ route('servers.index') }}">Ver todas</a></div>
-                @forelse ($pendingItems->take(4) as $item)
+                <div class="dashboard-panel-heading"><h2>Pendências operacionais</h2><span class="dashboard-count-badge">{{ $activeAlertCount }}</span><a class="dashboard-panel-link" href="{{ route('servers.index') }}">Servidores</a></div>
+                @forelse ($pendingItems->sortByDesc(fn ($item) => $item['severity'] === 'critical')->take(4) as $item)
                     <a class="dashboard-pending-item" href="{{ $item['url'] }}">
                         <span class="dashboard-issue-marker issue-{{ $item['severity'] }}" aria-hidden="true"><x-dashboard-icon name="alert" /></span>
                         <span class="dashboard-issue-copy"><strong>{{ $item['type'] }}</strong><span class="dashboard-issue-object">{{ $item['object'] }}</span><small>{{ $item['detail'] }}</small></span>

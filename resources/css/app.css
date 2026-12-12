@@ -6627,6 +6627,11 @@ body.has-open-modal {
     align-items: flex-start;
 }
 
+.domain-workspace-heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .domain-workspace-title {
     display: flex;
     flex-wrap: wrap;
@@ -6635,6 +6640,7 @@ body.has-open-modal {
 }
 
 .domain-workspace-title h1 {
+    min-width: 0;
     margin: 0;
 }
 
@@ -6719,20 +6725,16 @@ body.has-open-modal {
 }
 
 .domain-overview-card strong {
-    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-size: 0.92rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .domain-overview-card small {
-    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text-muted);
     font-size: 0.7rem;
     line-height: 1.45;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .domain-overview-card .is-success {
@@ -6741,6 +6743,14 @@ body.has-open-modal {
 
 .domain-overview-card .is-danger {
     color: #ef4444;
+}
+
+.domain-workspace-page .server-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.domain-workspace-page .server-row-main {
+    overflow-wrap: anywhere;
 }
 
 .domain-tabs {
@@ -7081,6 +7091,7 @@ body.has-open-modal {
 
 .publish-sync-target {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.8rem;
@@ -7093,6 +7104,8 @@ body.has-open-modal {
 }
 
 .publish-sync-target-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 0.78rem;
     font-weight: 700;
     color: var(--text);
@@ -7663,6 +7676,20 @@ body.has-open-modal {
 }
 
 @media (max-width: 1100px) {
+    .domain-workspace-topbar {
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .domain-workspace-topbar .topbar-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .domain-tabs {
+        flex-wrap: wrap;
+    }
+
     .domain-overview-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -7723,6 +7750,10 @@ body.has-open-modal {
 @media (max-width: 520px) {
     .domain-overview-grid {
         grid-template-columns: 1fr;
+    }
+
+    .domain-workspace-page .server-row {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .domain-workspace-title {
