@@ -6745,6 +6745,14 @@ body.has-open-modal {
     color: #ef4444;
 }
 
+.domain-workspace-page .server-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.domain-workspace-page .server-row-main {
+    overflow-wrap: anywhere;
+}
+
 .domain-tabs {
     display: flex;
     gap: 0.25rem;
@@ -7668,6 +7676,20 @@ body.has-open-modal {
 }
 
 @media (max-width: 1100px) {
+    .domain-workspace-topbar {
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .domain-workspace-topbar .topbar-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .domain-tabs {
+        flex-wrap: wrap;
+    }
+
     .domain-overview-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -7728,6 +7750,10 @@ body.has-open-modal {
 @media (max-width: 520px) {
     .domain-overview-grid {
         grid-template-columns: 1fr;
+    }
+
+    .domain-workspace-page .server-row {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .domain-workspace-title {
