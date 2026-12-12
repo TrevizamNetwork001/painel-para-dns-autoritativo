@@ -12,6 +12,55 @@ isolado. Este documento não autoriza publicação em produção.
 - Manter firewall restritivo e acesso administrativo por chave SSH própria do ambiente.
 - Reservar espaço para imagens atual/anterior, volumes, backup e rollback; não contornar o precheck.
 
+## Instalação com imagens versionadas do GitHub
+
+A versão candidata `v1.3.70-rc.1` reúne as mudanças dos PRs #3 a #6 no
+commit `5d1f90f82f39cd28080b8b05f3da97f2c7a04e0e`. A instalação usa o
+`deploy/dns-center-deploy` e o `compose.production.yaml` da mesma tag das
+imagens. O instalador é executado a partir do checkout, pois carrega arquivos
+do repositório pelo caminho relativo ao script.
+
+1. Prepare uma VM Linux amd64 compatível, com acesso administrativo, Docker
+   Engine, Docker Compose v2, Git, Bash, systemd e nftables. Reserve espaço
+   para carregar as imagens, manter o PostgreSQL e fazer backup. O instalador
+   executa o precheck de disco e ativa o timer de firewall do agente.
+2. Defina o hostname de teste e gere configuração, chave Laravel, senha do
+   PostgreSQL e certificado TLS exclusivos da VM. Defina o mesmo hostname em
+   `APP_URL` e `NGINX_HOST`. Para acesso privado, confirme que o hostname
+   resolve para a VM e que os clientes confiam no certificado.
+3. Baixe os arquivos da
+   [versão candidata no GitHub Releases](https://github.com/TrevizamNetwork001/painel-para-dns-autoritativo/releases/tag/v1.3.70-rc.1)
+   e valide a integridade antes de carregar as imagens. Execute os comandos
+   abaixo no diretório que contém o arquivo de imagens e o checksum.
+
+   ```bash
+   sha256sum -c SHA256SUMS
+   sudo docker load -i dns-center-v1.3.70-rc.1-linux-amd64.tar.gz
+   git clone --branch v1.3.70-rc.1 https://github.com/TrevizamNetwork001/painel-para-dns-autoritativo.git dns-center
+   cd dns-center
+   git rev-parse HEAD
+   ```
+
+4. Prepare `/etc/dns-center/deployment.env` e `/etc/dns-center/app.env` a
+   partir dos modelos em `deploy/`, ambos com modo `0600`. No primeiro,
+   configure `DNS_CENTER_VERSION=v1.3.70-rc.1`,
+   `DNS_CENTER_APP_IMAGE=dns-center-app` e
+   `DNS_CENTER_WEB_IMAGE=dns-center-web`. Confirme os diretórios externos de
+   estado, backup e certificado. O Nginx espera `fullchain.pem` e `privkey.pem`
+   em `live/<NGINX_HOST>/` dentro do diretório de certificados configurado.
+5. Com os arquivos, o certificado e as imagens presentes, execute o
+   instalador versionado e confirme o estado.
+
+   ```bash
+   sudo ./deploy/dns-center-deploy install v1.3.70-rc.1
+   sudo ./deploy/dns-center-deploy status
+   ```
+
+6. Valide HTTPS e `/up`, crie o administrador inicial com o comando
+   `dns-center:create-admin` do Artisan e configure o 2FA. Antes de promover
+   a versão, complete a validação DNS, teste o backup e ensaie o rollback.
+   Use `update <versão>` em uma VM que já tenha uma instalação registrada.
+
 ## 1. Preparar a VPS
 
 1. Atualizar o Debian e instalar somente os pacotes aprovados para Docker Engine,
