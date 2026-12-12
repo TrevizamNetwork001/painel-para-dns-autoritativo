@@ -1,24 +1,25 @@
-name: Homologação temporária das imagens
+name: Homologação e publicação da versão candidata
 
 on:
   push:
     branches: [verify/homologacao-5d1f90f]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   imagens:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      DNS_CENTER_VERSION: homologacao-5d1f90f
-      DNS_CENTER_APP_IMAGE: dns-center-homolog-app
-      DNS_CENTER_WEB_IMAGE: dns-center-homolog-web
+      DNS_CENTER_VERSION: v1.3.70-rc.1
+      DNS_CENTER_APP_IMAGE: dns-center-app
+      DNS_CENTER_WEB_IMAGE: dns-center-web
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 5d1f90f82f39cd28080b8b05f3da97f2c7a04e0e
       - name: Verificar capacidade
         run: deploy/disk-precheck.sh --operation build-release --estimated-bytes 4294967296
       - name: Construir imagens
@@ -69,7 +70,8 @@ jobs:
           dc up -d --wait --wait-timeout 160 app web queue scheduler
           tls() { curl --silent --show-error --fail --cacert "$certdir/fullchain.pem" --resolve dns-ui.test:18443:127.0.0.1 "https://dns-ui.test:18443$1"; }
           tls /up >/dev/null
-          tls /login | grep -Fq 'Entrar em DNS Center'
+          tls /login > "$stage/login.html"
+          grep -Fq 'Entrar em DNS Center' "$stage/login.html"
           asset=$(dc exec -T app php -r '$m=json_decode(file_get_contents("public/build/manifest.json"), true, 512, JSON_THROW_ON_ERROR); echo $m["resources/css/app.css"]["file"];')
           tls "/build/$asset" > "$stage/css"
           test -s "$stage/css"
@@ -82,3 +84,36 @@ jobs:
           test "$original" -gt 0
           test "$original" = "$restored"
           echo "HTTPS, login, asset, requisitos PHP e restauração do banco de teste validados."
+      - name: Publicar imagens e checksum no GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_dir="$RUNNER_TEMP/dns-center-release"
+          mkdir -p "$release_dir"
+          cd "$release_dir"
+          archive="dns-center-$DNS_CENTER_VERSION-linux-amd64.tar.gz"
+          docker image save "$DNS_CENTER_APP_IMAGE:$DNS_CENTER_VERSION" "$DNS_CENTER_WEB_IMAGE:$DNS_CENTER_VERSION" | gzip -1 > "$archive"
+          sha256sum "$archive" > SHA256SUMS
+          cat > notes.md <<'EOF'
+          Versão candidata para instalação em uma VM nova.
+
+          Inclui as mudanças de Docker, interface de publicação de zonas, 2FA administrativo e atualização de dependências dos PRs #3 a #6. A tag aponta para o commit integrado `5d1f90f`.
+
+          O runner construiu as imagens Linux amd64 e validou a stack Compose com PostgreSQL e Redis isolados, HTTPS, página de login, assets e restauração do banco fictício. A validação com BIND e agentes reais fica para o ambiente de homologação da VM.
+
+          ## Imagens Docker
+
+          Baixe o arquivo compactado e `SHA256SUMS` no mesmo diretório. Confira o checksum antes de carregar as imagens:
+
+          ```sh
+          sha256sum -c SHA256SUMS
+          docker load -i dns-center-v1.3.70-rc.1-linux-amd64.tar.gz
+          ```
+
+          O arquivo contém `dns-center-app:v1.3.70-rc.1` e `dns-center-web:v1.3.70-rc.1`. Use os modelos em `deploy/` para criar a configuração e as credenciais da VM.
+          EOF
+          gh release create "$DNS_CENTER_VERSION" "$archive" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target 5d1f90f82f39cd28080b8b05f3da97f2c7a04e0e \
+            --prerelease --title "DNS Center $DNS_CENTER_VERSION" --notes-file notes.md
