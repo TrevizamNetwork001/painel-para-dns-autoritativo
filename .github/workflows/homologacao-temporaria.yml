@@ -1,0 +1,84 @@
+name: Homologação temporária das imagens
+
+on:
+  push:
+    branches: [verify/homologacao-5d1f90f]
+
+permissions:
+  contents: read
+
+jobs:
+  imagens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      DNS_CENTER_VERSION: homologacao-5d1f90f
+      DNS_CENTER_APP_IMAGE: dns-center-homolog-app
+      DNS_CENTER_WEB_IMAGE: dns-center-homolog-web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar capacidade
+        run: deploy/disk-precheck.sh --operation build-release --estimated-bytes 4294967296
+      - name: Construir imagens
+        run: |
+          docker compose --env-file /dev/null -f compose.build.yaml build
+          docker image inspect --format '{{.RepoTags}} {{.Id}} {{.Size}}' "$DNS_CENTER_APP_IMAGE:$DNS_CENTER_VERSION" "$DNS_CENTER_WEB_IMAGE:$DNS_CENTER_VERSION"
+      - name: Iniciar stack de teste e validar HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/dns-center-homolog"
+          mkdir -p "$stage/acme" "$stage/certs/live/dns-ui.test"
+          certdir="$stage/certs/live/dns-ui.test"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=dns-ui.test -addext subjectAltName=DNS:dns-ui.test -keyout "$certdir/privkey.pem" -out "$certdir/fullchain.pem"
+          key=$(docker run --rm --entrypoint php "$DNS_CENTER_APP_IMAGE:$DNS_CENTER_VERSION" -r 'echo base64_encode(random_bytes(32));')
+          dbpass=$(openssl rand -hex 24)
+          umask 077
+          cat > "$stage/app.env" <<EOF
+          APP_ENV=production
+          APP_DEBUG=false
+          APP_KEY=base64:$key
+          APP_URL=https://dns-ui.test:18443
+          NGINX_HOST=dns-ui.test
+          SESSION_SECURE_COOKIE=true
+          DB_CONNECTION=pgsql
+          DB_HOST=postgres
+          DB_DATABASE=dns_homolog
+          DB_USERNAME=dns_homolog
+          DB_PASSWORD=$dbpass
+          POSTGRES_DB=dns_homolog
+          POSTGRES_USER=dns_homolog
+          POSTGRES_PASSWORD=$dbpass
+          REDIS_HOST=redis
+          CACHE_STORE=redis
+          SESSION_DRIVER=database
+          QUEUE_CONNECTION=database
+          LOG_CHANNEL=stderr
+          EOF
+          export DNS_CENTER_ENV_FILE="$stage/app.env"
+          export DNS_CENTER_CERTBOT_WWW="$stage/acme"
+          export DNS_CENTER_CERTBOT_CONF="$stage/certs"
+          export DNS_CENTER_HTTP_PORT=18080 DNS_CENTER_HTTPS_PORT=18443
+          dc() { docker compose -p dns-center-homolog --env-file /dev/null -f compose.production.yaml "$@"; }
+          trap 'dc ps; dc down --volumes --remove-orphans' EXIT
+          dc up -d --wait postgres redis
+          dc run --rm --no-deps init
+          dc run --rm --no-deps app php artisan migrate --force --no-ansi
+          dc up -d --wait --wait-timeout 160 app web queue scheduler
+          tls() { curl --silent --show-error --fail --cacert "$certdir/fullchain.pem" --resolve dns-ui.test:18443:127.0.0.1 "https://dns-ui.test:18443$1"; }
+          tls /up >/dev/null
+          tls /login | grep -Fq 'Entrar em DNS Center'
+          asset=$(dc exec -T app php -r '$m=json_decode(file_get_contents("public/build/manifest.json"), true, 512, JSON_THROW_ON_ERROR); echo $m["resources/css/app.css"]["file"];')
+          tls "/build/$asset" > "$stage/css"
+          test -s "$stage/css"
+          dc exec -T app composer check-platform-reqs --no-dev
+          dc exec -T postgres pg_dump -U dns_homolog -Fc dns_homolog > "$stage/database.dump"
+          dc exec -T postgres createdb -U dns_homolog dns_homolog_restore
+          dc exec -T postgres pg_restore -U dns_homolog -d dns_homolog_restore --exit-on-error < "$stage/database.dump"
+          original=$(dc exec -T postgres psql -U dns_homolog -d dns_homolog -Atc 'select count(*) from migrations')
+          restored=$(dc exec -T postgres psql -U dns_homolog -d dns_homolog_restore -Atc 'select count(*) from migrations')
+          test "$original" -gt 0
+          test "$original" = "$restored"
+          echo "HTTPS, login, asset, requisitos PHP e restauração do banco de teste validados."
