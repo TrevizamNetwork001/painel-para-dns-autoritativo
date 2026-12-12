@@ -93,7 +93,7 @@
 
     <main class="main-content domain-workspace-page">
         <header class="topbar domain-workspace-topbar">
-            <div>
+            <div class="domain-workspace-heading">
                 <p class="eyebrow">Domínio autoritativo</p>
 
                 <div class="domain-workspace-title">
@@ -122,8 +122,12 @@
                     href="{{ route('zones.index') }}"
                     class="button button-secondary"
                 >
-                    Voltar
+                    Domínios
                 </a>
+
+                <button type="button" class="button button-primary" data-go-tab="publication">
+                    Ver publicação
+                </button>
 
                 <x-account-menu />
             </div>
@@ -181,26 +185,6 @@
 
         <section class="domain-overview-grid">
             <article class="domain-overview-card">
-                <span>Estado</span>
-
-                <strong>
-                    {{ $statusLabels[$zone->status] ?? $zone->status }}
-                </strong>
-
-                <small>
-                    @if ($zone->status === 'draft')
-                        Alterações ainda não publicadas.
-                    @elseif ($zone->status === 'ready')
-                        Alterações ainda não publicadas.
-                    @elseif ($zone->status === 'published')
-                        A versão atual está publicada.
-                    @else
-                        Domínio fora da operação normal.
-                    @endif
-                </small>
-            </article>
-
-            <article class="domain-overview-card">
                 <span>Validação</span>
 
                 <strong class="{{ $validationOk ? 'is-success' : 'is-danger' }}">
@@ -227,15 +211,20 @@
             </article>
 
             <article class="domain-overview-card">
-                <span>Publicação principal</span>
+                <span>Servidor primário</span>
 
                 <strong>
                     {{ $primaryServer?->name ?? 'Não definido' }}
                 </strong>
 
                 <small>
-                    {{ $primaryServer?->hostname ?? 'Selecione um servidor.' }}
+                    {{ $primaryServer?->hostname ?? 'Sem servidor vinculado' }}
                 </small>
+            </article>
+            <article class="domain-overview-card">
+                <span>Servidor secundário</span>
+                <strong>{{ $secondaryServer?->name ?? 'Não definido' }}</strong>
+                <small>{{ $secondaryServer?->hostname ?? 'Sem servidor vinculado' }}</small>
             </article>
         </section>
 
@@ -2001,8 +1990,8 @@
                 </button>
             </header>
 
-            <div class="domain-publication-action" style="padding: 1.2rem;">
-                <p data-publish-sync-state></p>
+            <div class="domain-publication-action">
+                <p data-publish-sync-state role="status"></p>
 
                 <ul
                     class="publish-sync-targets"
@@ -2481,27 +2470,23 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Botões "Ir para <aba>" (mensagem de publicação sem alterações): abre a aba
-    // certa, fecha o modal de publicação se estiver aberto e rola até ela.
     document.querySelectorAll('[data-go-tab]').forEach((button) => {
         button.addEventListener('click', () => {
             const tabName = button.dataset.goTab;
 
-            document.querySelector('[data-publish-sync-modal]')
+            document.querySelector('[data-publish-sync-modal].is-open')
                 ?.querySelector('[data-publish-sync-close]')
                 ?.click();
             activateTab(tabName);
-            document.querySelector(`[data-domain-panel="${tabName}"]`)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const activeTab = Array.from(tabs).find((tab) => tab.dataset.domainTab === tabName);
+            activeTab?.focus({ preventScroll: true });
+            activeTab?.scrollIntoView({ block: 'nearest' });
         });
     });
 
     const initialTab = window.location.hash.replace('#', '');
 
-    if (
-        initialTab
-        && document.querySelector(`[data-domain-panel="${initialTab}"]`)
-    ) {
+    if (Array.from(tabs).some((tab) => tab.dataset.domainTab === initialTab)) {
         activateTab(initialTab);
     }
 

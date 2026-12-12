@@ -399,6 +399,16 @@ class DnsZoneWorkflowTest extends TestCase
             'dns_server_id' => $context['secondary']->id,
             'action' => 'apply_zones',
         ]);
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Publicação pendente')
+            ->assertSee('href="'.route('zones.show', $zone).'#publication"', false);
+
+        $this->get(route('zones.show', $zone))
+            ->assertOk()
+            ->assertSee('Ver publicação')
+            ->assertSee('Servidor secundário');
     }
 
     public function test_secondary_is_released_only_after_primary_applied_the_zone(): void
